@@ -1,0 +1,88 @@
+# Fonti primarie (scripts/scrapers/primary_sources). Gira su GitHub Actions di un repository PUBBLICO (minuti gratuiti).
+# Parla con Lace solo da due porte con ambito ristretto: scraping-webhook (inserisce eventi) e scraper-gateway (elenco fonti e esito).
+# Segreto e variabile sono gli stessi dello scraper HTML: la chiave di servizio del database non arriva mai qui.
+#
+# DRY RUN DI DEFAULT: le corse programmate scrivono solo se la variabile del repository LACE_SCRAPE_LIVE e' 'true'.
+# Ogni fonte ha tre interruttori: enabled in meta.json, la variabile LACE_PRIMARY_<SLUG>=off, scraping_sources.is_active.
+
+name: Primary scrape
+
+on:
+  schedule:
+    - cron: '20 5,11,17 * * *'
+  workflow_dispatch:
+    inputs:
+      only_source:
+        description: 'Solo questa fonte (slug)'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Legge e mappa, ma non invia al webhook'
+        required: false
+        default: true
+        type: boolean
+      force:
+        description: 'Corri anche con l''automazione spenta'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: primary-scrape
+  cancel-in-progress: false
+
+jobs:
+  primary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Offline checks
+        env:
+          PYTHONUTF8: '1'
+        run: python -I scripts/scrapers/primary_sources/run.py --validate
+      - name: Run the primary sources
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SCRAPER_WEBHOOK_SECRET: ${{ secrets.SCRAPER_WEBHOOK_SECRET }}
+          LACE_ONLY_SOURCE: ${{ inputs.only_source || '' }}
+          LACE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || vars.LACE_SCRAPE_LIVE != 'true' }}
+          LACE_FORCE: ${{ inputs.force || 'false' }}
+          LACE_PRIMARY_EVENTBRITE: ${{ vars.LACE_PRIMARY_EVENTBRITE }}
+          LACE_PRIMARY_RA_CO: ${{ vars.LACE_PRIMARY_RA_CO }}
+          LACE_PRIMARY_INSTAGRAM: ${{ vars.LACE_PRIMARY_INSTAGRAM }}
+          PYTHONUTF8: '1'
+        run: python -I scripts/scrapers/primary_sources/run.py
+
+  notify-failure:
+    # A scheduled run that fails opens one issue in this repo -> e-mail to its watchers.
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    needs: primary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update failure issue
+        run: |
+          TITLE="Cron failing: Primary scrape"
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -z "$NUM" ]; then
+            gh issue create --title "$TITLE" --body "Scheduled run failed: $RUN_URL"
+          else
+            echo "Issue #$NUM already open - not adding more noise (latest failure: $RUN_URL)"
+          fi

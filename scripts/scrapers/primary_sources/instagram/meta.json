@@ -1,0 +1,35 @@
+{
+  "slug": "instagram",
+  "name": "Instagram pagine ufficiali (ig_pages della regione)",
+  "region_slug": "milano",
+  "timezone": "Europe/Rome",
+  "site_url": "https://www.instagram.com",
+  "source_url": "https://www.instagram.com/",
+  "source_prefix": "primary:instagram",
+  "mode": "delegate",
+  "api": "instagram_scraper.main() (Apify through ig-gateway with the regional key, classification in ig-gateway), started for the handles below only",
+  "enabled": false,
+  "env_switch": "LACE_PRIMARY_INSTAGRAM",
+  "params": { "handles": [] },
+  "reliability": 70,
+  "event_cap": 60,
+  "rate": { "min_interval_s": 4.0, "max_requests": 12 },
+  "owner_override": "Instagram is part of the V5 scraping plan (page list per region in ig_pages); robots.txt disallows everything, so the source ships OFF until the owner switches it on. params.handles is empty on purpose: the owner lists the pages to read (they must be active in ig_pages of the region)",
+  "robots": {
+    "url": "https://www.instagram.com/robots.txt",
+    "checked_at": "2026-11-22",
+    "verdict": "disallowed",
+    "note": "User-agent * Disallow: / and a notice that automated data collection is prohibited without express written permission from Instagram (Meta Automated Data Collection Terms)."
+  },
+  "tos": {
+    "url": "https://help.instagram.com/581066165581870",
+    "checked_at": "2026-11-22",
+    "verdict": "restricted",
+    "note": "Instagram/Meta terms and the robots.txt notice forbid automated collection without written permission."
+  },
+  "risk": {
+    "level": "high",
+    "note": "Login-less scraping against an explicit prohibition. Possible IP block of the GitHub runner or a legal notice; only public organiser pages are read, no personal data of private users. Ships OFF (enabled=false and scraping_sources.is_active=false). The owner decides to switch it on. The live probe was NOT run for this source."
+  },
+  "built_with": { "method": "wrapper over instagram_scraper.py; no own network code", "date": "2026-11-22" }
+}

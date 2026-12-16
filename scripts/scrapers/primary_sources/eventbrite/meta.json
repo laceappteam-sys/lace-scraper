@@ -1,0 +1,33 @@
+{
+  "slug": "eventbrite",
+  "name": "Eventbrite Milano",
+  "region_slug": "milano",
+  "timezone": "Europe/Rome",
+  "site_url": "https://www.eventbrite.it",
+  "source_url": "https://www.eventbrite.it/d/italy--milan/events/",
+  "source_prefix": "primary:eventbrite",
+  "api": "GET /d/italy--milan/{events,nightlife--events}/ (server-rendered __SERVER_DATA__ cards + schema.org ItemList) + GET /e/<slug> detail JSON-LD for items without a time",
+  "enabled": false,
+  "env_switch": "LACE_PRIMARY_EVENTBRITE",
+  "params": { "pages": ["/d/italy--milan/events/", "/d/italy--milan/nightlife--events/"] },
+  "reliability": 70,
+  "event_cap": 150,
+  "rate": { "min_interval_s": 2.0, "max_requests": 40 },
+  "robots": {
+    "url": "https://www.eventbrite.it/robots.txt",
+    "checked_at": "2026-12-03",
+    "verdict": "allowed",
+    "note": "Seen in the 2026-12-03 robots.txt check of eventbrite.it (migration 20261212400500) and on the Dutch site: User-agent * does not disallow /d/ or /e/. It disallows /directory/, /api/v3/destination/events/ (the pagination API) and several query-string patterns (?x, ?i, &id ...): no URL with a query string is requested, so only the first page of each listing is read."
+  },
+  "tos": {
+    "url": "https://support.eventbrite.com/hc/en-us/articles/34852909920018-Eventbrite-Terms-of-Service",
+    "checked_at": "2026-11-27",
+    "verdict": "restricted",
+    "note": "Terms of Service, section 13 'Scraping or Commercial Use of Site Content is Prohibited': you agree not to use Site Content for your own commercial purposes and not to scrape, crawl or employ any automated means to access it. (The country legal page is only an index; the terms are on support.eventbrite.com.)"
+  },
+  "risk": {
+    "level": "high",
+    "note": "The ToS explicitly prohibit scraping and commercial use of the content. Ships OFF (enabled=false, scraping_sources.is_active=false). Turning it on is the owner's decision: it accepts a likely IP block of the runner and a possible legal notice, and that Lace is a commercial use. No user data is involved; events keep a link back to Eventbrite. The Apify actor it replaces ran out of keys. Switch on: enabled=true here + update public.scraping_sources set is_active = true where primary_slug = 'eventbrite'. The Milano listing paths come from the same page layout as the other countries and were NOT fetched yet: run --probe eventbrite (owner OK) before switching on."
+  },
+  "built_with": { "method": "manual inspection of the public pages (no login), done on the Dutch site; adapted to Milano on 2026-12-03 with no live request", "date": "2026-11-27" }
+}

@@ -1,0 +1,109 @@
+# Instagram scraper (S5). Runs on GitHub Actions of the PUBLIC runner repository. Plain Python, no browser, no Instagram login.
+# Posts come first from Instagram's public web endpoint (no login, polite rate, block detector) and from Apify for the pages it cannot read; Lace's ig-gateway decides which posts are events (local model, no LLM) and the events go to the normal
+# approval queue (in_review, never auto-published). The database service key never reaches this repository.
+#
+# Repository settings:
+#   Secret    SCRAPER_WEBHOOK_SECRET   same value as the edge function secret of the same name
+#   Secret    APIFY_API_KEYS           Apify tokens, comma separated (free accounts in rotation); or the single secret APIFY_API_KEY
+#   Secret    APIFY_API_KEY            optional single Apify token (used when APIFY_API_KEYS is empty). Set a monthly spend cap on each Apify account
+#   Variable  SUPABASE_URL             https://<project-ref>.supabase.co   (not a secret)
+#
+#   Variable  LACE_SCRAPE_LIVE         'true' makes the scheduled runs write to the approval queue; otherwise they are dry runs
+#
+# Switch off without touching code: disable this workflow, or turn off the flag ig_scraper_enabled (default OFF) in Lace.
+#
+# Test one or a few pages: run the workflow by hand with dry_run=true and handles=nomeutente (comma separated, @ optional). Only those active
+# pages are fetched and every event found is printed; nothing is posted or stored. Scheduled runs always use all active pages.
+
+name: Scrape Instagram
+
+on:
+  schedule:
+    - cron: '30 7 * * 1,4'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Fetch and classify, post and store nothing (still uses Apify credit)'
+        required: false
+        default: true
+        type: boolean
+      force:
+        description: 'Run even when automation is switched off in Lace'
+        required: false
+        default: false
+        type: boolean
+      handles:
+        description: 'Only these Instagram pages, comma separated (e.g. nomeutente,altrapagina). Empty = all active pages'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scrape-instagram
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Offline self-check
+        run: python scripts/scrapers/instagram_scraper.py --validate
+        env:
+          PYTHONUTF8: '1'
+      - name: Install OCR (optional, CPU only)
+        # RapidOCR ONNX reads the text on posters. If this step fails the scraper still runs, on the caption alone.
+        continue-on-error: true
+        run: python -m pip install --disable-pip-version-check -r scripts/scrapers/requirements-ocr.txt
+      - name: Restore the OCR cache (poster text by image hash)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .ocr_cache
+          key: ocr-cache-${{ github.run_id }}
+          restore-keys: ocr-cache-
+      - name: Run the Instagram scraper
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SCRAPER_WEBHOOK_SECRET: ${{ secrets.SCRAPER_WEBHOOK_SECRET }}
+          APIFY_API_KEYS: ${{ secrets.APIFY_API_KEYS }}
+          APIFY_API_KEY: ${{ secrets.APIFY_API_KEY }}
+          LACE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || vars.LACE_SCRAPE_LIVE != 'true' }}
+          LACE_FORCE: ${{ inputs.force || 'false' }}
+          LACE_HANDLES: ${{ github.event_name == 'workflow_dispatch' && inputs.handles || '' }}
+          IG_FETCH: auto   # direct fetch without login first, Apify (keys of the page's region) for blocked pages; apify = old behaviour
+          IG_OCR: auto     # on = fail when OCR is missing, off = caption only
+          PYTHONUTF8: '1'
+        run: python scripts/scrapers/instagram_scraper.py
+
+  notify-failure:
+    # A scheduled run that fails (all Apify keys used up, Apify down, gateway error) opens one issue in this repo -> e-mail to its watchers.
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    needs: scrape
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update failure issue
+        run: |
+          TITLE="Cron failing: Scrape Instagram"
+          NUM=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -z "$NUM" ]; then
+            gh issue create --title "$TITLE" --body "Scheduled run failed: $RUN_URL"
+          else
+            echo "Issue #$NUM already open - not adding more noise (latest failure: $RUN_URL)"
+          fi

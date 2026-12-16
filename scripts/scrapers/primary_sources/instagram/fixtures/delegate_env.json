@@ -1,0 +1,17 @@
+{
+ "_note": "Synthetic: what the wrapper must hand to scripts/scrapers/instagram_scraper.py main() through the environment (instagram_scraper.py reads these variables).",
+ "params": {
+  "handles": [
+   "@PaginaUno",
+   "pagina.due",
+   "bad handle",
+   "pagina.due",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "ok.page_1"
+  ]
+ },
+ "expected_env": {
+  "LACE_HANDLES": "paginauno,pagina.due,ok.page_1",
+  "LACE_DRY_RUN": "true"
+ }
+}
