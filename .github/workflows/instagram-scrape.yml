@@ -53,24 +53,41 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Check configuration (skip cleanly when the owner has not set it up yet)
+        id: cfg
+        env:
+          HAS_URL: ${{ vars.SUPABASE_URL != '' }}
+          HAS_SECRET: ${{ secrets.SCRAPER_WEBHOOK_SECRET != '' }}
+        run: |
+          if [ "$HAS_URL" = "true" ] && [ "$HAS_SECRET" = "true" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not configured yet (variable SUPABASE_URL and secret SCRAPER_WEBHOOK_SECRET are needed): nothing to do, the run ends here."
+          fi
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: steps.cfg.outputs.ok == 'true'
         with:
           python-version: '3.12'
       - name: Offline self-check
+        if: steps.cfg.outputs.ok == 'true'
         run: python scripts/scrapers/instagram_scraper.py --validate
         env:
           PYTHONUTF8: '1'
       - name: Install OCR (optional, CPU only)
+        if: steps.cfg.outputs.ok == 'true'
         # RapidOCR ONNX reads the text on posters. If this step fails the scraper still runs, on the caption alone.
         continue-on-error: true
         run: python -m pip install --disable-pip-version-check -r scripts/scrapers/requirements-ocr.txt
       - name: Restore the OCR cache (poster text by image hash)
+        if: steps.cfg.outputs.ok == 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .ocr_cache
           key: ocr-cache-${{ github.run_id }}
           restore-keys: ocr-cache-
       - name: Run the Instagram scraper
+        if: steps.cfg.outputs.ok == 'true'
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SCRAPER_WEBHOOK_SECRET: ${{ secrets.SCRAPER_WEBHOOK_SECRET }}

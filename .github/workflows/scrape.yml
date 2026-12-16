@@ -5,6 +5,8 @@
 # Repository settings:
 #   Secret    SCRAPER_WEBHOOK_SECRET   same value as the edge function secret of the same name
 #   Variable  SUPABASE_URL             https://<project-ref>.supabase.co   (not a secret)
+#   Variable  LACE_SCRAPE_LIVE         'true' makes the scheduled runs write; otherwise they are dry runs (Lace rule)
+#   Without SUPABASE_URL and SCRAPER_WEBHOOK_SECRET every run ends cleanly at the first step (no failure, no issue).
 #
 # The private Lace repository runs its own Layer-2 workflow (scraping-layer2.yml): two independent runners.
 # Duplicates are absorbed by the webhook (URL / hash dedupe, merge of better data), so running both is safe.
@@ -24,7 +26,7 @@ on:
       dry_run:
         description: 'Crawl and log payloads, but do not post to the webhook or update the database'
         required: false
-        default: false
+        default: true
         type: boolean
       force:
         description: 'Run even when automation is switched off in Lace'
@@ -47,19 +49,34 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Check configuration (skip cleanly when the owner has not set it up yet)
+        id: cfg
+        env:
+          HAS_URL: ${{ vars.SUPABASE_URL != '' }}
+          HAS_SECRET: ${{ secrets.SCRAPER_WEBHOOK_SECRET != '' }}
+        run: |
+          if [ "$HAS_URL" = "true" ] && [ "$HAS_SECRET" = "true" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not configured yet (variable SUPABASE_URL and secret SCRAPER_WEBHOOK_SECRET are needed): nothing to do, the run ends here."
+          fi
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: steps.cfg.outputs.ok == 'true'
         with:
           python-version: '3.12'
       - name: Install Crawl4AI + headless Chromium
+        if: steps.cfg.outputs.ok == 'true'
         run: |
           set -euo pipefail
           pip install "crawl4ai>=0.9.0"
           crawl4ai-setup
       - name: Run the crawler
+        if: steps.cfg.outputs.ok == 'true'
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SCRAPER_WEBHOOK_SECRET: ${{ secrets.SCRAPER_WEBHOOK_SECRET }}
           LACE_ONLY_SOURCE: ${{ inputs.only_source || '' }}
-          LACE_DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          LACE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || vars.LACE_SCRAPE_LIVE != 'true' }}
           LACE_FORCE: ${{ inputs.force || 'false' }}
         run: python scripts/scrapers/lace_crawler.py

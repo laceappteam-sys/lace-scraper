@@ -20,7 +20,8 @@ as a repository secret, and the only things this code can do on the Lace side ar
 
 1. Repository **Settings → Secrets and variables → Actions**: secret `SCRAPER_WEBHOOK_SECRET` (same value as in Supabase) and variable `SUPABASE_URL` (`https://<project-ref>.supabase.co`). Variable `LACE_SCRAPE_LIVE=true` makes the scheduled runs write; without it they are dry runs (Lace rule).
 2. **Actions → Scrape events → Run workflow** with `dry_run` ticked to check it end to end without writing; then run it for real.
-3. GitHub switches off scheduled workflows after 60 days without repository activity: open the Actions tab now and then, or push a trivial commit.
+3. Until the secret and the variable are set, every run (scheduled or manual) stops cleanly at its first step with a notice: no failure, no issue, no e-mail.
+4. GitHub switches off scheduled workflows after 60 days without repository activity: open the Actions tab now and then, or push a trivial commit.
 
 ## Rules
 
