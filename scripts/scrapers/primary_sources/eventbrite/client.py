@@ -85,9 +85,10 @@ def fetch(http, meta: dict, **_) -> list[dict]:
         card = row["card"] or {}
         if card.get("start_date") and card.get("start_time"):
             continue
-        if asked >= MAX_DETAILS or not (row["ld"] or {}).get("url"):
+        url = str((row["ld"] or {}).get("url") or "")
+        tail = url.split("/e/", 1)[-1] if "/e/" in url else ""
+        if asked >= MAX_DETAILS or not tail:   # only event pages of the configured site: a URL taken from the page is never opened as is
             continue
         asked += 1
-        tail = row["ld"]["url"].split("/e/", 1)[-1] if "/e/" in row["ld"]["url"] else ""
-        row["detail"] = parse_detail(_html(http, f"{base_url}/e/{tail}" if tail else row["ld"]["url"]))
+        row["detail"] = parse_detail(_html(http, f"{base_url}/e/{tail}"))
     return out

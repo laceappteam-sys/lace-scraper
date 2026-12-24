@@ -75,6 +75,7 @@ jobs:
           LACE_PRIMARY_EVENTBRITE: ${{ vars.LACE_PRIMARY_EVENTBRITE }}
           LACE_PRIMARY_RA_CO: ${{ vars.LACE_PRIMARY_RA_CO }}
           LACE_PRIMARY_INSTAGRAM: ${{ vars.LACE_PRIMARY_INSTAGRAM }}
+          LACE_PRIMARY_IAMSTERDAM: ${{ vars.LACE_PRIMARY_IAMSTERDAM }}
           PYTHONUTF8: '1'
         run: python -I scripts/scrapers/primary_sources/run.py
 

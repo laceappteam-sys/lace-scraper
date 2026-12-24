@@ -22,6 +22,7 @@ Offline validation (no crawl4ai, no network, REGOLA ZERO friendly):
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import os
 import re
@@ -94,6 +95,22 @@ def absolutize(base_url: str, url: str) -> str:
         return urllib.parse.urljoin(base_url, url)
     except ValueError:
         return url
+
+
+def fetchable_url(url: object) -> bool:
+    """True only for public http(s) URLs. Detail-page links come from scraped content, so file:, raw:, loopback and
+    private or link-local hosts are never opened (the runner holds the webhook secret)."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or "").strip())
+        host = (parts.hostname or "").rstrip(".").lower()
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not host or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." in host and not re.fullmatch(r"[0-9.]+", host)   # a name, not a shortened or decimal IP
 
 
 def collapse_text(value: object) -> str:
@@ -1578,7 +1595,7 @@ async def main() -> int:
             events = process_source(source, page_html, crawl_status, packs)
             pk = find_pack(packs, source.get("name", ""), source.get("site_name", ""), source["url"])
             if pk and pk.get("detail_times"):
-                need = [e["external_url"] for e in events if e.get("external_url") and not e.get("raw_time_string")][:DETAIL_MAX]
+                need = [e["external_url"] for e in events if fetchable_url(e.get("external_url")) and not e.get("raw_time_string")][:DETAIL_MAX]
                 if need:
                     fetched = await crawl_many(need, retry_blocked=False)
                     got = enrich_with_details(events, {u: h for u, (_st, h) in fetched.items()})
@@ -1586,7 +1603,7 @@ async def main() -> int:
             # 2D: detail pages for events without a description (LACE_DETAIL_DESCRIPTIONS=0 turns this off)
             if os.environ.get("LACE_DETAIL_DESCRIPTIONS", "1") != "0":
                 need_d = [e["external_url"] for e in events
-                          if e.get("external_url") and len(str(e.get("description") or "").strip()) < 25][:DETAIL_MAX]
+                          if fetchable_url(e.get("external_url")) and len(str(e.get("description") or "").strip()) < 25][:DETAIL_MAX]
                 if need_d:
                     fetched_d = await crawl_many(need_d, retry_blocked=False)
                     got_d = enrich_with_descriptions(events, {u: h for u, (_st, h) in fetched_d.items()})

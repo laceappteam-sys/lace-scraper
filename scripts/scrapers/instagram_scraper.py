@@ -728,9 +728,9 @@ def exit_code(result: dict) -> int:
 def webhook_outcome(body) -> str:
     """What happened to the events of one webhook call, for `confirm` (R38 B2 fix): a post is seen only if the webhook stored it or dropped it for a
     final reason. stored = inserted, merged into an existing event or a duplicate. rejected = dropped (past event, spam, bad title, outside NL ...).
-    retry = the webhook reported errors: the post must be sent again."""
+    retry = the webhook reported errors, or ingested nothing because automation is off: the post must be sent again."""
     if isinstance(body, dict):
-        if body.get("errors"):
+        if body.get("errors") or body.get("skipped_automation_off"):
             return "retry"
         if "inserted" in body and not (int(body.get("inserted") or 0) + int(body.get("skipped_duplicates") or 0) + int(body.get("merged") or 0)):
             return "rejected"
@@ -887,7 +887,7 @@ def run_flow(gw, adapter, post_events, *, max_pages: int, dry_run: bool, force: 
                 if outcome == "retry":
                     summary["retry"] = summary.get("retry", 0) + len(pending)
                     summary["errors"] += 1
-                    log("Webhook reported errors: these posts stay unseen and are sent again next run")
+                    log("Webhook did not store these events (errors, or automation switched off): the posts stay unseen and are sent again next run")
                     for e in events:
                         h = str(e.get("source", "")).split(":", 1)[-1]
                         if h in per_handle:
